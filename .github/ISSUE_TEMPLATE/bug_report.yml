@@ -1,0 +1,30 @@
+name: Bug report
+description: test-receipt did something other than what the README describes.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        用英文或中文都可以。不要贴收据里的 `outputTail`，那里可能有日志密钥。
+        English or Chinese is fine. Do not paste `outputTail`; it can contain logs or secrets.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you saw.
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: v22.23.5
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps
+      description: Commands, and the marker files at the project root if this is a detection bug.
+    validations:
+      required: false
