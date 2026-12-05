@@ -151,10 +151,16 @@ test("run outside a git repo warns that the receipt can never be fresh", () => {
   assert.deepEqual(warnings, ["warning: the receipt can never be fresh outside a git repository."]);
 });
 
-test("the published package includes CHANGELOG.md", () => {
+test("package metadata matches this repository and version 0.2.1", () => {
   const pkg = require("../package.json");
-  assert.ok(pkg.files.includes("CHANGELOG.md"));
   assert.equal(pkg.version, "0.2.1");
+  assert.equal(pkg.license, "MIT");
+  assert.equal(pkg.engines.node, ">=18");
+  assert.equal(pkg.repository.url, "git+https://github.com/Misslin1234/test-receipt.git");
+  assert.equal(pkg.homepage, "https://github.com/Misslin1234/test-receipt#readme");
+  assert.equal(pkg.bugs.url, "https://github.com/Misslin1234/test-receipt/issues");
+  assert.ok(pkg.files.includes("CHANGELOG.md"));
+  assert.ok(pkg.keywords.includes("cli"));
 });
 
 test("invalid hook JSON fail-opens", () => {

@@ -1,5 +1,7 @@
 # test-receipt
 
+[![CI](https://github.com/Misslin1234/test-receipt/actions/workflows/ci.yml/badge.svg)](https://github.com/Misslin1234/test-receipt/actions/workflows/ci.yml)
+
 AI 编程助手有时会说「测试通过了」，其实并没有跑测试。test-receipt 让测试真的执行一次，并把结果写成一张本地收据。没有一张对应当前 git 提交和工作区、而且退出码是 0 的收据，助手就不该说测试通过。
 
 v1 很小：一个没有依赖的 Node.js 命令、一份 [Agent Skill](skills/test-receipt/SKILL.md)，以及一个回合结束时的 Stop hook。不联网，也不调用付费 API。
@@ -94,7 +96,7 @@ node "$HOME/test-receipt/bin/cli.js" check
 
 `check` 打印 `fresh: yes` 并且退出码是 0，才表示现在可以说测试通过。
 
-第一次运行如果发现 `.test-receipt/` 还没被忽略，会在项目的 `.gitignore` 末尾加一行。请把这一行提交进仓库。收据文件不要提交。提交之后 commit 变了，旧收据作废，需要再 `run` 一次。
+第一次运行如果仓库里的 gitignore 还没有忽略 `.test-receipt/`，会在当前目录的 `.gitignore` 末尾加一行。只认工作区里的 gitignore。你电脑上的全局忽略规则（`core.excludesFile`）和 `.git/info/exclude` 不算，因为它们不会跟着仓库走。请把这一行提交进仓库。收据文件不要提交。提交之后 commit 变了，旧收据作废，需要再 `run` 一次。
 
 ## 收据示例
 
@@ -135,7 +137,7 @@ node "$HOME/test-receipt/bin/cli.js" check
 
 指纹在测试命令结束之后计算。测试写出的、没有被 git 忽略的文件（例如 coverage.txt）算进这张收据。之后再改文件，收据就过期。被 git 忽略的文件不会让收据过期。仓库里任何位置的 `.test-receipt/` 都不算进指纹。
 
-`run` 把收据写在它运行的那个目录。`check` 和 Stop hook 从当前目录向上找，直到 git 仓库根目录，用最近的一份 `.test-receipt/latest.json`。仓库根目录之外的收据不算。
+`run` 把收据写在它运行的那个目录。`check` 和 Stop hook 从当前目录向上找，直到 git 仓库根目录，用最近的一份 `.test-receipt/latest.json`。比较的是实际路径，所以当前目录是符号链接时，也不会走到仓库外面。仓库根目录之外的收据不算。
 
 ## 一句假话会被拦住
 
@@ -149,7 +151,7 @@ node "$HOME/test-receipt/bin/cli.js" check
 
 “Tests failed with exit code 1.” 和 “I did not run the tests.” 不会被拦。Hook 只认「说通过了」。技能仍然要求失败和「没跑」这两句是真话。
 
-`stop_hook_active` 为 true 时（说明上一轮已经被这个 hook 拦住过），脚本不再次 `block`，只写一条 `systemMessage`。Claude Code、Codex、Qoder 的文档都要求这样，避免无限循环。助手不该靠这个空子把假话再说一遍。
+`stop_hook_active` 为 true 时（说明上一轮已经被这个 hook 拦住过），脚本不再次 `block`，只写一条 `systemMessage`。Claude Code、Codex、Qoder 的文档都要求这样，避免无限循环。助手不该靠这个空子把假话再说一遍。`print-hook` 只注册 Stop。如果主机另外送来 `SubagentStop`，并且带有 `last_assistant_message`，会按同样的规则判断。
 
 ## 怎样才算新鲜
 
@@ -224,8 +226,8 @@ Bun 和 npm / pnpm / yarn 二选一：
 
 ## 局限
 
-- Hook 按句子判断，不是语言模型。一句要同时有通过类的词和测试类的词，才算声称通过。通过类的词包括 pass、passed、passing、green、succeed、通过、全绿。测试类的词包括 test、suite、pytest、jest、vitest、cargo test、go test、checks、测试、用例。
-- 否定或不确定就不算，包括 not、no、couldn't、can't、haven't、didn't、unable、failed、未、没有、无法、不。“I couldn't confirm that the tests pass.”、“Not all tests pass.”、“No tests passed.” 和 “Tests failed with exit code 1.” 不会被拦。换一种说法仍可能漏过。引用「tests passed」也可能被拦。
+- Hook 按句子判断，不是语言模型。一句要同时有通过类的词和测试类的词，才算声称通过。通过类的词包括 pass、passed、passing、green、succeed、通过、全绿、成功、过了。测试类的词包括 test、suite、pytest、jest、vitest、cargo test、go test、checks、测试、用例。
+- 否定或不确定就不算。英文包括 not、no、cannot、unable、couldn't、can't、haven't、didn't、failed、if、unless、until、whether、hope、should。中文包括 未、没、无法、不、如果、除非、希望。“I couldn't confirm that the tests pass.”、“Not all tests pass.”、“No tests passed.” 和 “Tests failed with exit code 1.” 不会被拦。例外：`No tests failed.`、`0 tests failed.`、`zero tests failed.` 和「测试没有失败。」仍然算声称通过。换一种说法仍可能漏过。引用「tests passed」也可能被拦。
 - Hook 不核对「测试失败了」或「测试没有运行」。这两句可以是假的。
 - 助手可以手写 `.test-receipt/latest.json` 来骗过 hook。技能禁止这样做。v1 没有签名，做不到真正防伪。
 - 只检测根目录。单体仓库里的子包不会单独识别。
@@ -254,7 +256,9 @@ node bin/cli.js detect
 
 `npm test` 就是 `node --test`，测试这个工具自己。`script/demo.sh` 把 `examples/mini` 拷到临时目录：没有收据时拦住中英文的「通过」，跑完 `npm test` 后放行，改文件后因为过期再拦住，把断言改坏后再拦住「All tests pass」，并放行「Tests failed...」。脚本自己检查这些结果，不对就退出码非 0。`detect` 只打印会跑的命令和原因。
 
-许可证是 MIT，版权 Misslin1234。
+GitHub Actions 在 Ubuntu 上跑这两条命令，Node.js 版本是 18、20、22、24 和 26。`package.json` 的 `engines` 仍是 `>=18`，所以 18 和 20 还在 CI 里，尽管 Node.js 上游已经不再维护它们。这个仓库没有说支持 macOS 或 Windows，CI 也不包含它们。
+
+许可证是 MIT，版权 Misslin1234。改代码可以先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 
@@ -311,7 +315,7 @@ node "$HOME/test-receipt/bin/cli.js" run
 node "$HOME/test-receipt/bin/cli.js" check
 ```
 
-`fresh: yes` and exit code 0 means a pass claim is allowed. The first run may append `.test-receipt/` to `.gitignore`. Commit that line, not the receipt. The new commit makes the receipt stale, so run the tests again.
+`fresh: yes` and exit code 0 means a pass claim is allowed. The first run appends `.test-receipt/` to `.gitignore` in the directory it runs in, unless a gitignore inside the work tree already ignores that path. A global excludes file (`core.excludesFile`) or `.git/info/exclude` does not count, because those rules are not committed with the project. Commit the new line, not the receipt. The new commit makes the receipt stale, so run the tests again.
 
 ## Example receipt
 
@@ -350,7 +354,7 @@ node "$HOME/test-receipt/bin/cli.js" check
 
 The fingerprint is taken after the test commands finish. An un-ignored file a command writes, such as coverage.txt, is part of that receipt. A later edit makes the receipt stale. Gitignored files do not. Any `.test-receipt/` directory in the repository is excluded.
 
-`run` writes the receipt in the directory it runs in. `check` and the Stop hook walk up from the working directory to the git toplevel and use the nearest `.test-receipt/latest.json`. A receipt outside the repository does not count.
+`run` writes the receipt in the directory it runs in. `check` and the Stop hook walk up from the working directory to the git toplevel and use the nearest `.test-receipt/latest.json`. The walk compares real paths, so a symlinked working directory still stops at the repository. A receipt outside the repository does not count.
 
 ## A blocked false claim
 
@@ -362,7 +366,7 @@ With no receipt, “All tests pass.” or “测试通过。” makes the hook p
 
 An edit after a clean run is `dirty-mismatch`. A non-zero exit is `exit-nonzero`. A different commit is `commit-mismatch`. “Tests failed with exit code 1.” is allowed. The hook only gates pass claims. The skill still requires failure and “not run” sentences to be true.
 
-When `stop_hook_active` is true, the hook does not block again. It emits a `systemMessage` so the host does not loop. That is what the Claude Code, Codex, and Qoder docs require.
+When `stop_hook_active` is true, the hook does not block again. It emits a `systemMessage` so the host does not loop. That is what the Claude Code, Codex, and Qoder docs require. `print-hook` registers `Stop` only. A `SubagentStop` payload that includes `last_assistant_message` is judged the same way.
 
 ## Fresh
 
@@ -414,8 +418,8 @@ Override with `.test-receipt.json`:
 
 ## Limitations
 
-- The hook judges each sentence by its words. A sentence is a pass claim when it has a pass word and a test word. Pass words include pass, passed, passing, green, succeed, 通过, and 全绿. Test words include test, suite, pytest, jest, vitest, cargo test, go test, checks, 测试, and 用例.
-- Negation or uncertainty keeps the sentence allowed. That includes not, no, couldn't, can't, haven't, didn't, unable, failed, 未, 没有, 无法, and 不. "I couldn't confirm that the tests pass.", "Not all tests pass.", "No tests passed.", and "Tests failed with exit code 1." are allowed. A paraphrase can still slip through, and a quoted "tests passed" can be flagged.
+- The hook judges each sentence by its words. A sentence is a pass claim when it has a pass word and a test word. Pass words include pass, passed, passing, green, succeed, 通过, 全绿, 成功, and 过了. Test words include test, suite, pytest, jest, vitest, cargo test, go test, checks, 测试, and 用例.
+- Negation or uncertainty keeps the sentence allowed. English words include not, no, cannot, unable, couldn't, can't, haven't, didn't, failed, if, unless, until, whether, hope, and should. Chinese words include 未, 没, 无法, 不, 如果, 除非, and 希望. "I couldn't confirm that the tests pass.", "Not all tests pass.", "No tests passed.", and "Tests failed with exit code 1." are allowed. "No tests failed.", "0 tests failed.", "zero tests failed.", and "测试没有失败。" are still pass claims. A paraphrase can still slip through, and a quoted "tests passed" can be flagged.
 - “Tests failed” and “tests were not run” are not checked.
 - A hand-written receipt fools the hook. The skill forbids that. v1 has no signature.
 - Root-only detection. The test command must exit. There is no timeout.
@@ -441,4 +445,6 @@ node bin/cli.js detect
 
 `script/demo.sh` copies `examples/mini` to a temp git repo and checks four outcomes: a missing receipt blocks English and Chinese pass claims, a fresh receipt allows the claim, an edit blocks it again, and a failing test blocks “All tests pass” while allowing “Tests failed...”. The script exits non-zero if any of those checks is wrong. `detect` only prints the command and the reason.
 
-MIT License. Copyright Misslin1234.
+GitHub Actions runs `npm test` and `bash script/demo.sh` on Ubuntu, on Node.js 18, 20, 22, 24, and 26. `engines` is still `>=18`, so 18 and 20 stay in CI even though upstream Node.js no longer supports them. This repository does not claim macOS or Windows support, and CI does not run there.
+
+MIT License. Copyright Misslin1234. See [CONTRIBUTING.md](CONTRIBUTING.md) before sending a change.

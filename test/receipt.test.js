@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { gitState, parsePorcelainZ } = require("../lib/git");
@@ -97,6 +98,89 @@ test("the first run adds one gitignore entry and a second run does not duplicate
     .filter((line) => line.trim() === ".test-receipt/");
   assert.equal(lines.length, 1);
   assert.equal(evaluate(dir).fresh, true);
+});
+
+test("a gitignore in the repository root covers a subdirectory run", async () => {
+  const dir = tempDir();
+  initRepo(dir);
+  writeFile(dir, ".gitignore", ".test-receipt/\n");
+  writeFile(dir, "pkg/a/f.js", "1\n");
+  commitAll(dir, "init");
+  const sub = path.join(dir, "pkg", "a");
+  await execute(sub, [{ command: node + ' -e "process.exit(0)"', source: "cli" }]);
+  assert.equal(fs.existsSync(path.join(sub, ".gitignore")), false);
+  assert.equal(evaluate(sub).reason, "fresh");
+});
+
+test("a global excludes file does not replace the project gitignore line", async () => {
+  const dir = tempDir();
+  initRepo(dir);
+  writeFile(dir, "app.js", "module.exports = 1;\n");
+  commitAll(dir, "init");
+  const exclude = path.join(tempDir(), "exclude");
+  fs.writeFileSync(exclude, ".test-receipt/\n");
+  execFileSync("git", ["config", "core.excludesFile", exclude], { cwd: dir });
+
+  await execute(dir, [{ command: node + ' -e "process.exit(0)"', source: "cli" }]);
+  await execute(dir, [{ command: node + ' -e "process.exit(0)"', source: "cli" }]);
+  const lines = fs
+    .readFileSync(path.join(dir, ".gitignore"), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.trim() === ".test-receipt/");
+  assert.deepEqual(lines, [".test-receipt/"]);
+});
+
+test("info/exclude does not replace the project gitignore line", async () => {
+  const dir = tempDir();
+  initRepo(dir);
+  writeFile(dir, "app.js", "module.exports = 1;\n");
+  commitAll(dir, "init");
+  fs.mkdirSync(path.join(dir, ".git", "info"), { recursive: true });
+  fs.appendFileSync(path.join(dir, ".git", "info", "exclude"), ".test-receipt/\n");
+  await execute(dir, [{ command: node + ' -e "process.exit(0)"', source: "cli" }]);
+  const text = fs.readFileSync(path.join(dir, ".gitignore"), "utf8");
+  assert.match(text, /(^|\n)\.test-receipt\/\n/);
+});
+
+test("a symlinked working directory ignores a receipt outside the repository", async () => {
+  const base = tempDir();
+  const real = path.join(base, "real", "repo");
+  fs.mkdirSync(path.join(real, "sub"), { recursive: true });
+  initRepo(real);
+  writeFile(real, "app.js", "module.exports = 1;\n");
+  commitAll(real, "init");
+
+  const linkParent = path.join(base, "linkparent");
+  fs.mkdirSync(linkParent);
+  const link = path.join(linkParent, "repo");
+  fs.symlinkSync(real, link, "dir");
+  const outside = path.join(linkParent, ".test-receipt", "latest.json");
+  writeFile(
+    linkParent,
+    ".test-receipt/latest.json",
+    JSON.stringify({
+      schemaVersion: 1,
+      ok: true,
+      exitCode: 0,
+      command: "npm test",
+      git: { commit: "abc", dirty: false, treeFingerprint: "sha256:outside" },
+    }) + "\n"
+  );
+
+  const sub = path.join(link, "sub");
+  const missing = evaluate(sub);
+  assert.equal(missing.reason, "no-receipt");
+  assert.notEqual(path.resolve(missing.receiptPath), path.resolve(outside));
+
+  writeFile(real, ".gitignore", ".test-receipt/\n");
+  commitAll(real, "ignore receipts");
+  await execute(real, [{ command: node + ' -e "process.exit(0)"', source: "cli" }]);
+  const fresh = evaluate(sub);
+  assert.equal(fresh.reason, "fresh", fresh.detail);
+  assert.notEqual(path.resolve(fresh.receiptPath), path.resolve(outside));
+  const realReceipt = fs.realpathSync(fresh.receiptPath);
+  const realRoot = fs.realpathSync(real);
+  assert.ok(realReceipt.startsWith(realRoot + path.sep), realReceipt);
 });
 
 test("outputTail keeps the end of long output", async () => {

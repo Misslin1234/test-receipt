@@ -2,11 +2,23 @@
   "name": "test-receipt",
   "version": "0.2.1",
   "description": "Run a project's tests and write a local receipt so a coding agent cannot claim tests passed without a fresh exit code 0.",
+  "keywords": [
+    "testing",
+    "cli",
+    "git",
+    "coding-agent",
+    "agent-skills",
+    "receipt"
+  ],
   "license": "MIT",
   "author": "Misslin1234",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Misslin1234/test-receipt.git"
+  },
+  "homepage": "https://github.com/Misslin1234/test-receipt#readme",
+  "bugs": {
+    "url": "https://github.com/Misslin1234/test-receipt/issues"
   },
   "bin": {
     "test-receipt": "./bin/cli.js"
