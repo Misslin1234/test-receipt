@@ -4,7 +4,7 @@
 
 - `check` and the Stop hook stop at the real git root. A working directory reached through a symlink cannot use a `.test-receipt/latest.json` that sits outside the repository.
 - `run` still appends `.test-receipt/` to the project `.gitignore` when that path is ignored only by a global excludes file or by `.git/info/exclude`.
-- GitHub Actions runs `npm test` and `bash script/demo.sh` on Ubuntu with Node.js 18, 20, 22, 24, and 26. The README links to that workflow.
+- GitHub Actions runs `npm test` and `bash script/demo.sh` on Ubuntu with Node.js 18, 20, 22, 24, and 26. The README links to that workflow. The workflow uses `actions/checkout` and `actions/setup-node` v7, which run on Node.js 24.
 - `package.json` lists `keywords`, `bugs`, and `homepage`. The repository includes `CONTRIBUTING.md` and GitHub issue templates.
 
 ## 0.2.1 - 2026-11-27
